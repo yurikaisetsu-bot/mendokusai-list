@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>面倒くさいリスト</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@500;700;900&display=swap" rel="stylesheet">
+<style>
+/* 配置の考え方：1列。上に「入れる所」（大きなマイクと入力欄）、下に「たまった物」。入れる動作が主役。 */
+:root {
+  --bg: #eef1ef;
+  --surface: #ffffff;
+  --ink: #1b2523;
+  --muted: #5d6b67;
+  --line: #d3dad7;
+  --accent: #f2b705;      /* 付せんの黄 */
+  --accent-ink: #221a00;
+  --rec: #d6402b;         /* 録音中 */
+  --ok: #1f7a5a;          /* 解決 */
+  --font-display: "Zen Maru Gothic", "Hiragino Maru Gothic ProN", "Yu Gothic", sans-serif;
+  --font-body: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Yu Gothic UI", "Noto Sans JP", sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #121817; --surface: #1c2422; --ink: #e9efec; --muted: #9aa8a3; --line: #33403c;
+    --accent: #f5c21e; --accent-ink: #1d1600; --rec: #ef5a44; --ok: #4fc09a;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #121817; --surface: #1c2422; --ink: #e9efec; --muted: #9aa8a3; --line: #33403c;
+  --accent: #f5c21e; --accent-ink: #1d1600; --rec: #ef5a44; --ok: #4fc09a;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  background: var(--bg); color: var(--ink);
+  font-family: var(--font-body); font-size: 16px; line-height: 1.6;
+}
+main { max-width: 560px; margin: 0 auto; padding: 20px 16px 48px; display: flex; flex-direction: column; gap: 18px; }
+header { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; app-region: drag; }
+h1 { font-family: var(--font-display); font-weight: 900; font-size: 26px; margin: 0; letter-spacing: .02em; }
+.counts { color: var(--muted); font-size: 14px; font-variant-numeric: tabular-nums; }
+.counts b { color: var(--ink); font-size: 18px; font-family: var(--font-display); }
+
+button { font: inherit; color: inherit; cursor: pointer; }
+button:focus-visible, textarea:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+.capture {
+  background: var(--surface); border: 1px solid var(--line); border-radius: 18px;
+  padding: 18px 16px 14px; display: flex; flex-direction: column; gap: 12px; align-items: stretch;
+}
+.mic {
+  align-self: center; width: 112px; height: 112px; border-radius: 50%; border: none;
+  background: var(--accent); color: var(--accent-ink);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  font-family: var(--font-display); font-weight: 700; font-size: 14px;
+  box-shadow: 0 5px 0 color-mix(in srgb, var(--accent) 60%, #000);
+  transition: transform .08s, box-shadow .08s;
+}
+.mic:active { transform: translateY(3px); box-shadow: 0 2px 0 color-mix(in srgb, var(--accent) 60%, #000); }
+.mic svg { width: 40px; height: 40px; }
+.mic.on { background: var(--rec); color: #fff; box-shadow: 0 5px 0 color-mix(in srgb, var(--rec) 60%, #000); animation: pulse 1.2s ease-in-out infinite; }
+@keyframes pulse { 50% { box-shadow: 0 5px 0 color-mix(in srgb, var(--rec) 60%, #000), 0 0 0 12px color-mix(in srgb, var(--rec) 22%, transparent); } }
+@media (prefers-reduced-motion: reduce) { .mic.on { animation: none; } .mic { transition: none; } }
+.mic[hidden] { display: none; }
+.row { display: flex; gap: 8px; align-items: stretch; }
+textarea {
+  flex: 1; min-width: 0; resize: none; min-height: 52px; padding: 12px 14px;
+  font: inherit; color: var(--ink); background: var(--bg);
+  border: 1px solid var(--line); border-radius: 12px;
+}
+.add {
+  border: none; border-radius: 12px; padding: 0 18px; min-width: 72px;
+  background: var(--ink); color: var(--bg); font-family: var(--font-display); font-weight: 700;
+}
+.hint { margin: 0; color: var(--muted); font-size: 13px; text-align: center; min-height: 1.6em; }
+.hint.warn { color: var(--rec); }
+.hint.good { color: var(--ok); font-weight: 700; }
+
+.tabs { display: flex; gap: 6px; }
+.tab {
+  border: 1px solid var(--line); background: transparent; border-radius: 999px; padding: 6px 14px; font-size: 14px; color: var(--muted);
+}
+.tab[aria-selected="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); font-weight: 700; }
+.spacer { flex: 1; }
+.ghost { border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 6px 14px; font-size: 14px; }
+.ghost[hidden] { display: none; }
+
+ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+li.item {
+  background: var(--surface); border: 1px solid var(--line); border-left: 6px solid var(--accent);
+  border-radius: 12px; padding: 12px 12px 10px 14px; display: flex; flex-direction: column; gap: 8px;
+}
+li.item.done { border-left-color: var(--ok); }
+li.item.done .text { color: var(--muted); text-decoration: line-through; }
+.text { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13px; color: var(--muted); }
+.times {
+  background: var(--accent); color: var(--accent-ink); border-radius: 999px; padding: 1px 9px;
+  font-weight: 700; font-variant-numeric: tabular-nums; font-family: var(--font-display);
+}
+.act { border: 1px solid var(--line); background: transparent; border-radius: 8px; padding: 4px 10px; font-size: 13px; }
+.act.solve { border-color: var(--ok); color: var(--ok); font-weight: 700; }
+.act.del { border-color: transparent; color: var(--muted); }
+.empty { color: var(--muted); text-align: center; padding: 28px 12px; border: 1px dashed var(--line); border-radius: 12px; font-size: 14px; }
+.empty b { display: block; color: var(--ink); font-family: var(--font-display); font-size: 16px; margin-bottom: 4px; }
+
+.foot { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; color: var(--muted); font-size: 13px; }
+.foot p { margin: 0; }
+kbd { font: inherit; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 6px; padding: 0 6px; background: var(--surface); color: var(--ink); }
+
+.toast {
+  position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%);
+  background: var(--ink); color: var(--bg); border-radius: 999px; padding: 8px 8px 8px 16px;
+  display: flex; align-items: center; gap: 10px; font-size: 14px; max-width: calc(100% - 32px);
+}
+.toast[hidden] { display: none; }
+.toast button { border: none; border-radius: 999px; padding: 4px 12px; background: var(--accent); color: var(--accent-ink); font-weight: 700; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>面倒くさいリスト</h1>
+    <div class="counts">たまっている <b id="nOpen">–</b> 件・片付いた <b id="nDone">–</b> 件</div>
+  </header>
+
+  <section class="capture" aria-label="面倒くさいことを入れる">
+    <button class="mic" id="mic" type="button" hidden aria-pressed="false">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+      <span id="micLabel">押して話す</span>
+    </button>
+    <div class="row">
+      <textarea id="newItem" rows="1" placeholder="例：毎回同じ指示を打ち直している" aria-label="面倒くさいこと"></textarea>
+      <button class="add" id="add" type="button">入れる</button>
+    </div>
+    <p class="hint" id="hint" role="status">思った瞬間に、雑なままで大丈夫です。</p>
+  </section>
+
+  <div class="tabs" role="tablist">
+    <button class="tab" id="tabOpen" role="tab" aria-selected="true" type="button">未解決</button>
+    <button class="tab" id="tabDone" role="tab" aria-selected="false" type="button">解決済み</button>
+    <span class="spacer"></span>
+    <button class="ghost" id="copy" type="button">AIに渡す用にコピー</button>
+  </div>
+
+  <ul id="list" aria-live="polite"></ul>
+
+</main>
+
+<div class="toast" id="toast" hidden><span id="toastText"></span><button id="undo" type="button">元に戻す</button></div>
+
+<script type="module">
+const $ = (id) => document.getElementById(id);
+const ta = $("newItem"), mic = $("mic"), hint = $("hint"), list = $("list");
+/* 保存先はこの端末のブラウザの中（ほかの端末やほかの人からは見えない） */
+const STORE = "mendokusai-items-v1";
+function localDb() {
+  let rows; try { rows = JSON.parse(localStorage.getItem(STORE) || "[]"); } catch { rows = []; }
+  let cb = null;
+  const emit = () => cb && cb({ docs: rows.map((r) => ({ id: r.id, data: () => { const { id, ...body } = r; return body; } })), metadata: { fromCache: false } });
+  const save = () => { localStorage.setItem(STORE, JSON.stringify(rows)); emit(); };
+  return {
+    collection: () => ({
+      add: async (body) => { rows.push({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), ...body }); save(); },
+      limit() { return this; },
+      onSnapshot(next) { cb = next; emit(); },
+    }),
+    doc: (path) => { const id = path.split("/")[1]; return {
+      update: async (body) => { const r = rows.find((x) => x.id === id); if (!r) throw new Error("not found"); Object.assign(r, body); save(); },
+      delete: async () => { rows = rows.filter((x) => x.id !== id); save(); },
+      set: async (body) => { rows = rows.filter((x) => x.id !== id); rows.push({ id, ...body }); save(); },
+    }; },
+  };
+}
+/* 声の入力はブラウザの機能を使う（Android の Chrome で動く） */
+function localDictation() {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition; if (!SR) return null;
+  let rec = null, onP = () => {}, onF = () => {}, onS = () => {}, done = null;
+  return {
+    onPartial: (f) => { onP = f; }, onFinal: (f) => { onF = f; }, onState: (f) => { onS = f; },
+    start: () => new Promise((res, rej) => {
+      rec = new SR(); rec.lang = "ja-JP"; rec.interimResults = true; rec.continuous = false;
+      rec.onstart = () => { onS({ state: "listening" }); res(); };
+      rec.onresult = (e) => { let interim = ""; for (let i = e.resultIndex; i < e.results.length; i++) { const r = e.results[i]; if (r.isFinal) onF({ text: r[0].transcript }); else interim += r[0].transcript; } if (interim) onP({ text: interim }); };
+      rec.onerror = (e) => { if (e.error === "not-allowed" || e.error === "service-not-allowed") rej({ code: "not_granted" }); };
+      rec.onend = () => { onS({ state: "idle" }); if (done) { done(); done = null; } };
+      try { rec.start(); } catch (e) { rej(e); }
+    }),
+    stop: () => new Promise((res) => { if (!rec) return res(); done = res; try { rec.stop(); } catch { res(); } setTimeout(res, 1500); }),
+  };
+}
+const DEFAULT_HINT = "思った瞬間に、雑なままで大丈夫です。";
+
+let db = null, items = [], loaded = false, tab = "open";
+let dict = null, listening = false, base = "";
+let hintTimer = 0;
+
+function say(text, kind = "", ms = 0) {
+  clearTimeout(hintTimer);
+  hint.textContent = text; hint.className = "hint" + (kind ? " " + kind : "");
+  if (ms) hintTimer = setTimeout(() => say(DEFAULT_HINT), ms);
+}
+function setField(v) { ta.value = v; ta.dispatchEvent(new Event("input", { bubbles: true })); grow(); }
+function grow() { ta.style.height = "auto"; ta.style.height = Math.min(ta.scrollHeight + 2, 200) + "px"; }
+ta.addEventListener("input", grow);
+
+/* ---------- 保存 ---------- */
+async function addItem() {
+  const text = ta.value.trim();
+  if (!text) { ta.focus(); return; }
+  if (!db) { say("保存先にまだつながっていません。少し待ってからもう一度押してください。", "warn"); return; }
+  setField(""); base = "";
+  try {
+    await db.collection("items").add({ text, at: Date.now(), count: 1, done: false });
+    say("入れました。", "good", 2500);
+  } catch (e) {
+    setField(text);
+    say(e?.code === "quota_exceeded" ? "いっぱいで保存できません。解決済みを消してください。" : "保存できませんでした。もう一度「入れる」を押してください。", "warn");
+  }
+  ta.focus();
+}
+$("add").onclick = addItem;
+ta.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); addItem(); }
+});
+
+/* ---------- 一覧 ---------- */
+const fmt = (ms) => { const d = new Date(ms); return `${d.getMonth() + 1}/${d.getDate()}`; };
+function el(tag, cls, text) { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; }
+
+function render() {
+  const open = items.filter((i) => !i.done), done = items.filter((i) => i.done);
+  $("nOpen").textContent = loaded ? open.length : "–";
+  $("nDone").textContent = loaded ? done.length : "–";
+  const show = tab === "open"
+    ? open.slice().sort((a, b) => (b.lastAt || b.at) - (a.lastAt || a.at))
+    : done.slice().sort((a, b) => (b.doneAt || b.at) - (a.doneAt || a.at));
+  list.replaceChildren();
+  if (!show.length) {
+    const li = el("li", "empty");
+    if (!loaded) li.textContent = "読み込んでいます…";
+    else if (tab === "open") { li.append(el("b", "", "まだ何もたまっていません"), "「また同じことを打ってる」「このボタン毎回押すの面倒」と思ったら、上のボタンを押して一言どうぞ。"); }
+    else li.textContent = "解決済みはまだありません。";
+    list.append(li); return;
+  }
+  for (const it of show) {
+    const li = el("li", "item" + (it.done ? " done" : ""));
+    li.append(el("p", "text", it.text));
+    const meta = el("div", "meta");
+    if ((it.count || 1) > 1) meta.append(el("span", "times", `${it.count}回`));
+    meta.append(el("span", "", fmt(it.at)), el("span", "spacer"));
+    if (!it.done) {
+      const again = el("button", "act", "また起きた ＋1"); again.type = "button";
+      again.onclick = () => patch(it.id, { count: (it.count || 1) + 1, lastAt: Date.now() });
+      const solve = el("button", "act solve", "解決した"); solve.type = "button";
+      solve.onclick = () => patch(it.id, { done: true, doneAt: Date.now() });
+      meta.append(again, solve);
+    } else {
+      const back = el("button", "act", "未解決に戻す"); back.type = "button";
+      back.onclick = () => patch(it.id, { done: false });
+      meta.append(back);
+    }
+    const del = el("button", "act del", "消す"); del.type = "button";
+    del.onclick = () => remove(it);
+    meta.append(del);
+    li.append(meta); list.append(li);
+  }
+}
+async function patch(id, data) {
+  try { await db.doc("items/" + id).update(data); }
+  catch { say("変更を保存できませんでした。もう一度押してください。", "warn", 4000); }
+}
+let removed = null, toastTimer = 0;
+async function remove(it) {
+  try { await db.doc("items/" + it.id).delete(); } catch { say("消せませんでした。もう一度押してください。", "warn", 4000); return; }
+  removed = it; $("toastText").textContent = "消しました"; $("toast").hidden = false;
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => { $("toast").hidden = true; removed = null; }, 6000);
+}
+$("undo").onclick = async () => {
+  if (!removed) return;
+  const { id, ...body } = removed; removed = null; $("toast").hidden = true;
+  try { await db.doc("items/" + id).set(body); } catch { say("元に戻せませんでした。", "warn", 4000); }
+};
+function pick(t) {
+  tab = t;
+  $("tabOpen").setAttribute("aria-selected", t === "open"); $("tabDone").setAttribute("aria-selected", t === "done");
+  render();
+}
+$("tabOpen").onclick = () => pick("open"); $("tabDone").onclick = () => pick("done");
+
+$("copy").onclick = async () => {
+  const open = items.filter((i) => !i.done).sort((a, b) => (b.count || 1) - (a.count || 1) || b.at - a.at);
+  if (!open.length) { say("コピーする未解決がまだありません。", "", 3000); return; }
+  const text = `面倒くさいリスト（未解決 ${open.length}件。回数の多い順）\n` +
+    open.map((i) => `- ${(i.count || 1) > 1 ? `[${i.count}回] ` : ""}${i.text.replace(/\n+/g, " ")}（${fmt(i.at)}）`).join("\n");
+  try { await navigator.clipboard.writeText(text); say("コピーしました。AIのチャットに貼り付けてください。", "good", 4000); }
+  catch { say("コピーできませんでした。", "warn", 4000); }
+};
+
+render();
+const loadTimer = setTimeout(() => { if (!loaded) say("保存先につながりません。通信を確かめてください。つながると自動で表示されます。", "warn"); }, 10000);
+Promise.resolve().then(() => { try { return localDb(); } catch { return null; } }).then((d) => {
+  if (!d) { clearTimeout(loadTimer); say("このブラウザでは保存が使えません。シークレットモードを外して開いてください。", "warn"); return; }
+  db = d;
+  db.collection("items").limit(1000).onSnapshot((snap) => {
+    items = snap.docs.map((s) => ({ id: s.id, ...s.data() }));
+    if (!snap.metadata.fromCache || snap.docs.length) {
+      if (!loaded || !snap.metadata.fromCache) { clearTimeout(loadTimer); if (hint.classList.contains("warn")) say(DEFAULT_HINT); }
+      loaded = true;
+    }
+    render();
+  }, () => { clearTimeout(loadTimer); say("保存先との接続が切れました。画面を開き直してください。", "warn"); });
+});
+
+/* ---------- 声で入れる ---------- */
+const join = (a, b) => (a && b ? a + b : a || b || "");
+function micUI() {
+  mic.classList.toggle("on", listening); mic.setAttribute("aria-pressed", listening);
+  $("micLabel").textContent = listening ? "押して保存" : "押して話す";
+  if (listening) say("聞いています。話し終わったら、もう一度押すと保存します。");
+}
+function startDictation() {
+  if (!dict || listening) return;
+  base = ta.value.trim();
+  dict.start().catch((e) => {
+    listening = false; micUI();
+    if (e?.code === "not_granted" || /not_granted/.test(e?.message || "")) { mic.hidden = true; noMicHint(); }
+    else say("マイクを始められませんでした。もう一度押してください。", "warn", 4000);
+  });
+}
+function noMicHint() {
+  say("このブラウザではマイクのボタンが使えません。入力欄を押して、キーボードのマイクで話してください。");
+}
+mic.onclick = async () => {
+  if (!dict) return;
+  if (listening) {
+    try { await dict.stop(); } catch {}
+    listening = false; micUI();
+    if (ta.value.trim()) addItem(); else say("声が聞き取れませんでした。もう一度押して話してください。", "warn", 4000);
+  } else startDictation();
+};
+Promise.resolve(localDictation()).then((d) => {
+  if (!d) { noMicHint(); return; }
+  dict = d; mic.hidden = false;
+  d.onPartial(({ text }) => { ta.value = join(base, text); grow(); });
+  d.onFinal(({ text }) => { base = join(base, text); setField(base); });
+  d.onState(({ state }) => {
+    const was = listening; listening = state === "listening";
+    if (was !== listening) { micUI(); if (!listening && ta.value.trim()) say("止まりました。「入れる」を押すと保存します。"); }
+  });
+});
+
+ta.focus();
+</script>
+</body>
+</html>
